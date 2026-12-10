@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 
 class AuthController extends Controller
 {
@@ -19,11 +20,19 @@ class AuthController extends Controller
             'otp_expires_at' => now()->addMinutes(5),
         ]);
 
-        // Belum ada kirim email/WA sungguhan: OTP dicatat di storage/logs/laravel.log
         Log::info("OTP untuk {$user->email}: {$otp}");
 
-        // Mode local: OTP ikut di response supaya gampang dites di Postman
-        return app()->environment('local') ? $otp : null;
+        try {
+            Mail::raw(
+                "Kode OTP IKEMAS kamu: {$otp}\nBerlaku 5 menit. Jangan bagikan kode ini ke siapa pun.",
+                fn ($m) => $m->to($user->email)->subject('Kode OTP IKEMAS')
+            );
+        } catch (\Throwable $e) {
+            Log::error('Gagal kirim email OTP: ' . $e->getMessage());
+        }
+
+        // OTP ikut di response hanya kalau email belum dipakai sungguhan (mode log)
+        return config('mail.default') === 'log' ? $otp : null;
     }
 
     public function register(Request $request)
